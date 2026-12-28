@@ -40,7 +40,7 @@ async function consumeState(state: string): Promise<string> {
   return payload.sub;
 }
 
-const settingsUrl = (result: "connected" | "error") => `${config.WEB_ORIGIN}/settings?upstox=${result}`;
+const settingsUrl = (result: "connected" | "error") => `${config.WEB_ORIGIN[0]}/settings?upstox=${result}`;
 
 const limit = (max: number) => ({ rateLimit: { max, timeWindow: "1 minute" } });
 

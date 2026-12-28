@@ -1,0 +1,9 @@
+﻿NIFTY options project database backup
+Created: 2026-12-28 22:37
+Database: nifty (PostgreSQL)
+
+Restore (after Postgres is running and empty/target DB exists):
+  psql -U nifty -d nifty -f nifty-database.sql
+
+Docker restore example:
+  docker exec -i nifty-backend-postgres-1 psql -U nifty -d nifty < nifty-database.sql

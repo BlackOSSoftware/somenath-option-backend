@@ -27,7 +27,7 @@ const clientInfo = (request: FastifyRequest): auth.ClientInfo => ({
 function assertBrowserOrigin(request: FastifyRequest) {
   if (
     request.headers["x-requested-with"] !== CSRF_HEADER_VALUE ||
-    request.headers.origin !== config.WEB_ORIGIN
+    !config.WEB_ORIGIN.includes(request.headers.origin ?? "")
   ) {
     throw new HttpError(403, "Request blocked", "CSRF_CHECK_FAILED");
   }
