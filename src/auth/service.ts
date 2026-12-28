@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import argon2 from "argon2";
+import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { config } from "../config.js";
 import { db, type Db } from "../db/client.js";
@@ -10,7 +10,6 @@ import type { LoginInput, RegisterInput } from "./schemas.js";
 import { accessTokenTtlSeconds, generateRefreshToken, hashToken, signAccessToken } from "./tokens.js";
 
 const ARGON_OPTIONS = {
-  type: argon2.argon2id,
   memoryCost: 19456,
   timeCost: 2,
   parallelism: 1,
@@ -20,7 +19,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const REFRESH_RACE_GRACE_MS = 15_000;
 
 let dummyHash: Promise<string> | undefined;
-const getDummyHash = () => (dummyHash ??= argon2.hash("timing-equalizer-password", ARGON_OPTIONS));
+const getDummyHash = () => (dummyHash ??= argonHash("timing-equalizer-password", ARGON_OPTIONS));
 
 type Executor = Pick<Db, "insert" | "update">;
 
@@ -109,7 +108,7 @@ async function recordFailedLogin(userId: string) {
 }
 
 export async function register(input: RegisterInput, client: ClientInfo): Promise<AuthResult> {
-  const passwordHash = await argon2.hash(input.password, ARGON_OPTIONS);
+  const passwordHash = await argonHash(input.password, ARGON_OPTIONS);
   let user: User | undefined;
   try {
     [user] = await db
@@ -129,11 +128,11 @@ export async function register(input: RegisterInput, client: ClientInfo): Promis
 export async function login(input: LoginInput, client: ClientInfo): Promise<AuthResult> {
   const user = await db.query.users.findFirst({ where: eq(users.email, input.email) });
   if (!user) {
-    await argon2.verify(await getDummyHash(), input.password);
+    await argonVerify(await getDummyHash(), input.password);
     throw invalidCredentials();
   }
 
-  const passwordOk = await argon2.verify(user.passwordHash, input.password);
+  const passwordOk = await argonVerify(user.passwordHash, input.password);
   if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) throw invalidCredentials();
   if (!passwordOk) {
     await recordFailedLogin(user.id);
