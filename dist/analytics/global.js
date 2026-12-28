@@ -1,0 +1,55 @@
+import { GLOBAL_SYMBOLS } from "../market/session.js";
+import { latestOf, must, pct, round, windowStart } from "./helpers.js";
+const META = {
+    DJI: { name: "Dow Jones", kind: "price", bias: 1 },
+    IXIC: { name: "Nasdaq", kind: "price", bias: 1 },
+    VIX: { name: "CBOE VIX", kind: "value", bias: -1 },
+    CRUDE: { name: "Crude Oil", kind: "price", bias: -1 },
+    DXY: { name: "US Dollar Index", kind: "value", bias: -1 },
+};
+/** Moves smaller than this (in %) since India's open are treated as flat. */
+const FLAT_PCT = 0.1;
+const TREND_STEPS = 6;
+export function analyzeGlobal(session, window) {
+    const { snapshots, prev } = session;
+    const start = windowStart(snapshots.length, window);
+    const latest = latestOf(session);
+    const indiaOpen = must(snapshots[0]);
+    const trendBase = snapshots[Math.max(0, snapshots.length - 1 - TREND_STEPS)] ?? indiaOpen;
+    let score = 0;
+    const indicators = GLOBAL_SYMBOLS.map((symbol) => {
+        const value = latest.global[symbol];
+        const sinceOpen = value - indiaOpen.global[symbol];
+        const sinceOpenPct = pct(sinceOpen, indiaOpen.global[symbol]);
+        const trendMove = value - trendBase.global[symbol];
+        const effect = Math.abs(sinceOpenPct) < FLAT_PCT ? 0 : Math.sign(sinceOpenPct) * META[symbol].bias;
+        score += effect;
+        return {
+            symbol,
+            ...META[symbol],
+            value,
+            change: round(value - prev.global[symbol]),
+            changePct: round(pct(value - prev.global[symbol], prev.global[symbol])),
+            indiaOpen: { value: indiaOpen.global[symbol], change: round(sinceOpen), changePct: round(sinceOpenPct) },
+            trend: trendMove > 0 ? "up" : trendMove < 0 ? "down" : "flat",
+            effect: effect > 0 ? "supportive" : effect < 0 ? "negative" : "neutral",
+            series: snapshots.slice(start).map((s) => ({ time: s.time, value: s.global[symbol] })),
+        };
+    });
+    const sentiment = score >= 2 ? "positive" : score <= -2 ? "negative" : "mixed";
+    const impact = sentiment === "positive"
+        ? "Global cues are supportive. They favour long setups on NIFTY and do not contradict a bullish signal."
+        : sentiment === "negative"
+            ? "Global cues are weak. They add pressure on NIFTY and argue against fresh long calls."
+            : "Global cues are mixed. They neither confirm nor block a NIFTY trade; rely on domestic data.";
+    return {
+        window,
+        indiaOpenTime: indiaOpen.time,
+        asOfTime: latest.time,
+        score,
+        sentiment,
+        impact,
+        indicators,
+    };
+}
+//# sourceMappingURL=global.js.map
