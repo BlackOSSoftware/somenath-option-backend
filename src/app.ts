@@ -4,6 +4,7 @@ import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import { z, ZodError } from "zod";
+import { adminRoutes } from "./admin/routes.js";
 import { authRoutes } from "./auth/routes.js";
 import { config, isProduction } from "./config.js";
 import { HttpError } from "./lib/errors.js";
@@ -72,6 +73,7 @@ export async function buildApp() {
   );
 
   app.get("/api/health", async () => ({ status: "ok" }));
+  await app.register(adminRoutes, { prefix: "/api/admin" });
   await app.register(authRoutes, { prefix: "/api/auth" });
   await app.register(marketRoutes, { prefix: "/api/market" });
   await app.register(upstoxRoutes, { prefix: "/api/upstox" });

@@ -5,6 +5,7 @@ import { config } from "../config.js";
 import { db, type Db } from "../db/client.js";
 import { refreshTokens, users, type User } from "../db/schema.js";
 import { HttpError, unauthorized } from "../lib/errors.js";
+import { generatePublicId } from "../lib/public-id.js";
 import { isAdmin } from "./admin.js";
 import type { ChangePasswordInput, LoginInput, RegisterInput, UpdateProfileInput } from "./schemas.js";
 import { accessTokenTtlSeconds, generateRefreshToken, hashToken, signAccessToken } from "./tokens.js";
@@ -121,7 +122,7 @@ export async function register(input: RegisterInput, client: ClientInfo): Promis
   try {
     [user] = await db
       .insert(users)
-      .values({ name: input.name, email: input.email, passwordHash })
+      .values({ publicId: generatePublicId(), name: input.name, email: input.email, passwordHash })
       .returning();
   } catch (err) {
     if (isUniqueViolation(err)) {
