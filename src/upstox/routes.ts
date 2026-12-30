@@ -19,8 +19,8 @@ const usedStates = new Map<string, number>();
 
 const callbackQuery = z.object({ code: z.string().min(1).max(512), state: z.string().min(1).max(2048) });
 
-function signState(userId: string) {
-  return new SignJWT({})
+function signState(userId: string, origin: string) {
+  return new SignJWT({ origin })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setAudience(STATE_AUDIENCE)
@@ -30,22 +30,20 @@ function signState(userId: string) {
     .sign(stateKey);
 }
 
-async function consumeState(state: string): Promise<string> {
+async function consumeState(state: string): Promise<{ userId: string; origin: string }> {
   const { payload } = await jwtVerify(state, stateKey, { audience: STATE_AUDIENCE, algorithms: ["HS256"] });
-  if (typeof payload.sub !== "string" || typeof payload.jti !== "string") throw new Error("Malformed state");
+  if (typeof payload.sub !== "string" || typeof payload.jti !== "string" || typeof payload.origin !== "string") throw new Error("Malformed state");
 
   const now = Date.now();
   for (const [jti, expiresAt] of usedStates) if (expiresAt <= now) usedStates.delete(jti);
   if (usedStates.has(payload.jti)) throw new Error("State already used");
   usedStates.set(payload.jti, now + STATE_TTL_SECONDS * 1000);
-  return payload.sub;
+  return { userId: payload.sub, origin: payload.origin };
 }
 
-const settingsUrl = (result: "connected" | "error", referer?: string) => {
-  const origin = referer && config.WEB_ORIGIN.includes(referer)
-    ? referer
-    : config.WEB_ORIGIN[0];
-  return `${origin}/settings?upstox=${result}`;
+const settingsUrl = (result: "connected" | "error", origin: string) => {
+  const validOrigin = config.WEB_ORIGIN.includes(origin) ? origin : config.WEB_ORIGIN[0];
+  return `${validOrigin}/settings?upstox=${result}`;
 };
 
 const limit = (max: number) => ({ rateLimit: { max, timeWindow: "1 minute" } });
@@ -61,24 +59,25 @@ export async function upstoxRoutes(app: FastifyInstance) {
         "UPSTOX_NOT_CONFIGURED",
       );
     }
-    return { url: upstox.authorizationUrl(await signState(request.auth!.user.id)) };
+    const origin = request.headers.origin || config.WEB_ORIGIN[0]!;
+    return { url: upstox.authorizationUrl(await signState(request.auth!.user.id, origin)) };
   });
 
   // Upstox redirects the admin's browser here after login; no bearer token is available.
   app.get("/callback", { config: limit(20) }, async (request, reply) => {
     try {
       const { code, state } = callbackQuery.parse(request.query);
-      const userId = await consumeState(state);
+      const { userId, origin } = await consumeState(state);
       const user = await db.query.users.findFirst({ where: (u, { eq }) => eq(u.id, userId) });
       if (!user || user.status !== "active" || !isAdmin(user)) throw new Error("Not an admin");
       await upstox.connectWithCode(code, user.id);
       clearConstituentsCache();
       clearSessionCache();
       request.log.info({ userId }, "Upstox connected");
-      return reply.redirect(settingsUrl("connected", request.headers.referer));
+      return reply.redirect(settingsUrl("connected", origin));
     } catch (err) {
       request.log.warn({ err }, "Upstox OAuth callback failed");
-      return reply.redirect(settingsUrl("error", request.headers.referer));
+      return reply.redirect(settingsUrl("error", config.WEB_ORIGIN[0]!));
     }
   });
 
