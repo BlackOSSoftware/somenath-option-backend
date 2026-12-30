@@ -41,9 +41,10 @@ async function consumeState(state: string): Promise<{ userId: string; origin: st
   return { userId: payload.sub, origin: payload.origin };
 }
 
-const settingsUrl = (result: "connected" | "error", origin: string) => {
-  const validOrigin = config.WEB_ORIGIN.includes(origin) ? origin : config.WEB_ORIGIN[0];
-  return `${validOrigin}/settings?upstox=${result}`;
+const settingsUrl = (result: "connected" | "error") => {
+  // Always redirect to admin settings page for Upstox connection
+  const adminOrigin = config.WEB_ORIGIN.find((o) => o.includes("admin")) || config.WEB_ORIGIN[0];
+  return `${adminOrigin}/settings?upstox=${result}`;
 };
 
 const limit = (max: number) => ({ rateLimit: { max, timeWindow: "1 minute" } });
@@ -74,10 +75,10 @@ export async function upstoxRoutes(app: FastifyInstance) {
       clearConstituentsCache();
       clearSessionCache();
       request.log.info({ userId }, "Upstox connected");
-      return reply.redirect(settingsUrl("connected", origin));
+      return reply.redirect(settingsUrl("connected"));
     } catch (err) {
       request.log.warn({ err }, "Upstox OAuth callback failed");
-      return reply.redirect(settingsUrl("error", config.WEB_ORIGIN[0]!));
+      return reply.redirect(settingsUrl("error"));
     }
   });
 
