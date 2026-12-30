@@ -39,6 +39,7 @@ export function analyzeFutures(session: Session, window: Window) {
   return {
     window,
     baseTime: base.time,
+    expiry: session.futuresExpiry ?? null,
     spot: latest.spot,
     latest: {
       price: latest.futures.price,

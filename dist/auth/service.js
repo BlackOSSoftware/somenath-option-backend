@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { refreshTokens, users } from "../db/schema.js";
@@ -20,6 +20,7 @@ export const toPublicUser = (user) => ({
     id: user.id,
     name: user.name,
     email: user.email,
+    phone: user.phone,
     isAdmin: isAdmin(user),
     createdAt: user.createdAt.toISOString(),
 });
@@ -159,6 +160,41 @@ export async function logout(rawToken) {
     });
     if (token)
         await revokeFamily(token.familyId);
+}
+export async function updateProfile(userId, input) {
+    const [user] = await db
+        .update(users)
+        .set({ name: input.name, phone: input.phone })
+        .where(eq(users.id, userId))
+        .returning();
+    if (!user)
+        throw sessionExpired();
+    return toPublicUser(user);
+}
+/** Changes the password and signs out every session except the current one. */
+export async function changePassword(user, sessionId, input) {
+    // 400 rather than 401: the client treats 401 as an expired session.
+    if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+        throw new HttpError(429, "Too many failed attempts, please try again later", "ACCOUNT_LOCKED");
+    }
+    if (!(await argonVerify(user.passwordHash, input.currentPassword))) {
+        await recordFailedLogin(user.id);
+        throw new HttpError(400, "Current password is incorrect", "INVALID_CURRENT_PASSWORD");
+    }
+    const passwordHash = await argonHash(input.newPassword, ARGON_OPTIONS);
+    await db.transaction(async (tx) => {
+        const [updated] = await tx
+            .update(users)
+            .set({ passwordHash, failedLoginCount: 0, lockedUntil: null })
+            .where(and(eq(users.id, user.id), eq(users.passwordHash, user.passwordHash)))
+            .returning({ id: users.id });
+        if (!updated)
+            throw new HttpError(409, "Password was just changed, please try again", "PASSWORD_CONFLICT");
+        await tx
+            .update(refreshTokens)
+            .set({ revokedAt: new Date() })
+            .where(and(eq(refreshTokens.userId, user.id), ne(refreshTokens.familyId, sessionId), isNull(refreshTokens.revokedAt)));
+    });
 }
 export async function getSessionUser(userId, sessionId) {
     const [row] = await db

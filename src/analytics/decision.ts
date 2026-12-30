@@ -262,7 +262,9 @@ function decideNow(session: Session) {
 
 const TIMELINE_EVERY = 3;
 
-export function analyzeDecision(session: Session) {
+export function analyzeDecision(full: Session) {
+  // Signals are judged on closed 5-minute intervals only, so they do not flicker between ticks.
+  const session = full.partial && full.snapshots.length > 1 ? { ...full, snapshots: full.snapshots.slice(0, -1) } : full;
   const latest = latestOf(session);
   const now = decideNow(session);
 

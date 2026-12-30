@@ -49,6 +49,11 @@ const schema = z.object({
   UPSTOX_REDIRECT_URI: optional.pipe(z.url().optional()),
   UPSTOX_ANALYTICS_TOKEN: optional,
   MARKET_DEMO_DATA: bool,
+  // Fills the global indicators Upstox does not carry (CBOE VIX, DXY, Nasdaq futures).
+  GLOBAL_YAHOO_FALLBACK: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
 });
 
 const parsed = schema.safeParse(process.env);

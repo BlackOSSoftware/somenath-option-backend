@@ -2,7 +2,7 @@ import { analyzeConstituents } from "../analytics/constituents.js";
 import { config } from "../config.js";
 import { HttpError } from "../lib/errors.js";
 import { isMarketOpen } from "../lib/market-time.js";
-import { getAccessToken, getFullQuotes, getStatus, NIFTY_INDEX_KEY, resolveEquityKeys, upstoxTokenExpired, } from "../upstox/client.js";
+import { getAccessToken, getFullQuotes, NIFTY_INDEX_KEY, requireAccessToken, resolveEquityKeys, } from "../upstox/client.js";
 import { demoQuotes } from "./demo.js";
 import { NIFTY50, WEIGHTS_AS_OF } from "./nifty50.js";
 /** One upstream fetch serves every user; open-market data refreshes faster. */
@@ -42,10 +42,8 @@ async function load() {
         quotes = demoQuotes();
     }
     else {
-        const status = await getStatus();
-        throw status.expired
-            ? upstoxTokenExpired()
-            : new HttpError(503, "Upstox is not connected yet", "UPSTOX_NOT_CONNECTED");
+        await requireAccessToken();
+        throw new HttpError(503, "Upstox is not connected yet", "UPSTOX_NOT_CONNECTED");
     }
     const marketOpen = isMarketOpen();
     const data = {

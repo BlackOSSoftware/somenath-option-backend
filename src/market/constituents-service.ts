@@ -5,10 +5,9 @@ import { isMarketOpen } from "../lib/market-time.js";
 import {
   getAccessToken,
   getFullQuotes,
-  getStatus,
   NIFTY_INDEX_KEY,
+  requireAccessToken,
   resolveEquityKeys,
-  upstoxTokenExpired,
   type UpstoxQuote,
 } from "../upstox/client.js";
 import { demoQuotes } from "./demo.js";
@@ -61,10 +60,8 @@ async function load(): Promise<ConstituentsSnapshot> {
     source = "demo";
     quotes = demoQuotes();
   } else {
-    const status = await getStatus();
-    throw status.expired
-      ? upstoxTokenExpired()
-      : new HttpError(503, "Upstox is not connected yet", "UPSTOX_NOT_CONNECTED");
+    await requireAccessToken();
+    throw new HttpError(503, "Upstox is not connected yet", "UPSTOX_NOT_CONNECTED");
   }
 
   const marketOpen = isMarketOpen();

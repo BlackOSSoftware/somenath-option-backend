@@ -12,7 +12,7 @@ const windowQuery = z.object({ window: z.enum(["open", "90m"]).default("open") }
 function withSession(analyze) {
     return async (request) => {
         const { window } = windowQuery.parse(request.query);
-        const session = getSession();
+        const session = await getSession();
         return { ...sessionMeta(session), ...analyze(session, window) };
     };
 }

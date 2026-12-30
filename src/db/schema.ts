@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -8,6 +8,7 @@ export const users = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     email: text("email").notNull(),
+    phone: text("phone"),
     passwordHash: text("password_hash").notNull(),
     status: text("status", { enum: ["active", "suspended"] }).notNull().default("active"),
     failedLoginCount: integer("failed_login_count").notNull().default(0),
@@ -59,6 +60,13 @@ export const brokerTokens = pgTable("broker_tokens", {
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date()),
+});
+
+/** Latest live market session per trading day, so restarts need not refetch it from Upstox. */
+export const marketSessions = pgTable("market_sessions", {
+  date: text("date").primaryKey(),
+  data: jsonb("data").notNull(),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
 });
 
 export type User = typeof users.$inferSelect;

@@ -8,6 +8,7 @@ import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { HttpError } from "../lib/errors.js";
 import { clearConstituentsCache } from "../market/constituents-service.js";
+import { clearSessionCache } from "../market/session-service.js";
 import * as upstox from "./client.js";
 
 const stateKey = new TextEncoder().encode(config.JWT_SECRET);
@@ -67,6 +68,7 @@ export async function upstoxRoutes(app: FastifyInstance) {
       if (!user || user.status !== "active" || !isAdmin(user)) throw new Error("Not an admin");
       await upstox.connectWithCode(code, user.id);
       clearConstituentsCache();
+      clearSessionCache();
       request.log.info({ userId }, "Upstox connected");
       return reply.redirect(settingsUrl("connected"));
     } catch (err) {
@@ -78,6 +80,7 @@ export async function upstoxRoutes(app: FastifyInstance) {
   app.delete("/connection", { preHandler: [requireAuth, requireAdmin] }, async (request, reply) => {
     await upstox.disconnect();
     clearConstituentsCache();
+    clearSessionCache();
     request.log.info({ userId: request.auth!.user.id }, "Upstox disconnected");
     return reply.code(204).send();
   });

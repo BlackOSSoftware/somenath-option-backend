@@ -23,33 +23,47 @@ export function analyzeGlobal(session: Session, window: Window) {
   const trendBase = snapshots[Math.max(0, snapshots.length - 1 - TREND_STEPS)] ?? indiaOpen;
 
   let score = 0;
-  const indicators = GLOBAL_SYMBOLS.map((symbol) => {
+  const unavailable: string[] = [];
+  const indicators = GLOBAL_SYMBOLS.flatMap((symbol) => {
     const value = latest.global[symbol];
-    const sinceOpen = value - indiaOpen.global[symbol];
-    const sinceOpenPct = pct(sinceOpen, indiaOpen.global[symbol]);
-    const trendMove = value - trendBase.global[symbol];
+    const open = indiaOpen.global[symbol];
+    const prevClose = prev.global[symbol];
+    if (value === undefined || open === undefined || prevClose === undefined) {
+      unavailable.push(META[symbol].name);
+      return [];
+    }
+    const sinceOpen = value - open;
+    const sinceOpenPct = pct(sinceOpen, open);
+    const trendMove = value - (trendBase.global[symbol] ?? open);
     const effect = Math.abs(sinceOpenPct) < FLAT_PCT ? 0 : Math.sign(sinceOpenPct) * META[symbol].bias;
     score += effect;
-    return {
-      symbol,
-      ...META[symbol],
-      value,
-      change: round(value - prev.global[symbol]),
-      changePct: round(pct(value - prev.global[symbol], prev.global[symbol])),
-      indiaOpen: { value: indiaOpen.global[symbol], change: round(sinceOpen), changePct: round(sinceOpenPct) },
-      trend: trendMove > 0 ? "up" : trendMove < 0 ? "down" : "flat",
-      effect: effect > 0 ? "supportive" : effect < 0 ? "negative" : "neutral",
-      series: snapshots.slice(start).map((s) => ({ time: s.time, value: s.global[symbol] })),
-    };
+    const source = session.globalSources?.[symbol];
+    return [
+      {
+        symbol,
+        ...META[symbol],
+        name: source?.name ?? META[symbol].name,
+        provider: source?.provider ?? null,
+        value,
+        change: round(value - prevClose),
+        changePct: round(pct(value - prevClose, prevClose)),
+        indiaOpen: { value: open, change: round(sinceOpen), changePct: round(sinceOpenPct) },
+        trend: trendMove > 0 ? "up" : trendMove < 0 ? "down" : "flat",
+        effect: effect > 0 ? "supportive" : effect < 0 ? "negative" : "neutral",
+        series: snapshots.slice(start).map((s) => ({ time: s.time, value: s.global[symbol] ?? open })),
+      },
+    ];
   });
 
   const sentiment: Sentiment = score >= 2 ? "positive" : score <= -2 ? "negative" : "mixed";
   const impact =
-    sentiment === "positive"
-      ? "Global cues are supportive. They favour long setups on NIFTY and do not contradict a bullish signal."
-      : sentiment === "negative"
-        ? "Global cues are weak. They add pressure on NIFTY and argue against fresh long calls."
-        : "Global cues are mixed. They neither confirm nor block a NIFTY trade; rely on domestic data.";
+    indicators.length === 0
+      ? "Global market data is unavailable right now; rely on domestic data."
+      : sentiment === "positive"
+        ? "Global cues are supportive. They favour long setups on NIFTY and do not contradict a bullish signal."
+        : sentiment === "negative"
+          ? "Global cues are weak. They add pressure on NIFTY and argue against fresh long calls."
+          : "Global cues are mixed. They neither confirm nor block a NIFTY trade; rely on domestic data.";
 
   return {
     window,
@@ -59,5 +73,6 @@ export function analyzeGlobal(session: Session, window: Window) {
     sentiment,
     impact,
     indicators,
+    unavailable,
   };
 }

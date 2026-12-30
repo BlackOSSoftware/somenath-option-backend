@@ -15,6 +15,20 @@
       "when": 1798463303776,
       "tag": "0001_unknown_hex",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798629055557,
+      "tag": "0002_market_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798631646705,
+      "tag": "0003_user_phone",
+      "breakpoints": true
     }
   ]
 }

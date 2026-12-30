@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { config } from "../config.js";
 import { HttpError, unauthorized } from "../lib/errors.js";
 import { requireAuth } from "./guard.js";
-import { loginSchema, registerSchema } from "./schemas.js";
+import { changePasswordSchema, loginSchema, registerSchema, updateProfileSchema } from "./schemas.js";
 import * as auth from "./service.js";
 
 const REFRESH_COOKIE = "nifty_rt";
@@ -78,5 +78,18 @@ export async function authRoutes(app: FastifyInstance) {
   app.get("/me", { preHandler: requireAuth }, async (request) => {
     if (!request.auth) throw unauthorized();
     return { user: auth.toPublicUser(request.auth.user) };
+  });
+
+  app.patch("/me", { ...limit(20), preHandler: requireAuth }, async (request) => {
+    if (!request.auth) throw unauthorized();
+    const input = updateProfileSchema.parse(request.body);
+    return { user: await auth.updateProfile(request.auth.user.id, input) };
+  });
+
+  app.post("/change-password", { ...limit(5), preHandler: requireAuth }, async (request, reply) => {
+    if (!request.auth) throw unauthorized();
+    const input = changePasswordSchema.parse(request.body);
+    await auth.changePassword(request.auth.user, request.auth.sessionId, input);
+    return reply.code(204).send();
   });
 }
